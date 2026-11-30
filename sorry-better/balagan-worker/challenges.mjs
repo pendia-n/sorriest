@@ -6,6 +6,7 @@ const state=db=>db.prepare('SELECT * FROM challenges WHERE id=?');
 const getPlayers=(db,id)=>db.prepare('SELECT * FROM challenge_players WHERE challenge_id=? ORDER BY username COLLATE NOCASE').bind(id).all();
 const where=(db,id,user)=>db.prepare('SELECT * FROM challenge_players WHERE challenge_id=? AND user_id=?').bind(id,user).first();
 const path=(game,id)=> (game==='sorriest'?'/daily/':'/challenge/')+id;
+const playerText=value=>'<p class="answer" data-no-l10n>'+esc(value)+'</p>';
 const escapeField=(name,value)=>'<input type="hidden" name="'+name+'" value="'+esc(value)+'">';
 const poolRewards={wemember:[15,8,5],sorriest:[20,20,20,10,10,10,10,8,8,5],barara:[20,15,15,15,15,15]};
 const cost={wemember:15,sorriest:20,barara:30};
@@ -274,7 +275,7 @@ export async function challenges(request,env,game,render){
  if(phase==='lobby'){
   if(game==='barara')content+=text('One host, one opponent and up to five jurors. Each player pays 30 tokens to play.');
   content+='<label for="invite">Invitation link</label><input id="invite" value="'+esc(url.origin+base)+'" readonly>';
-  content+=players.map(p=>'<div class="player">'+esc(p.username)+' · '+esc(p.role)+'</div>').join('');
+  content+=players.map(p=>'<div class="player"><span data-no-l10n>'+esc(p.username)+'</span>'+' · '+esc(p.role)+'</div>').join('');
   if(!player)content+=form(button('join','Join lobby'));
   if(host){
    if(game==='wemember')content+='<section id="host-capture" data-upload="'+base+'/recording" data-ready="'+Boolean(room.audio_key)+'"><p>Read the script aloud. Vary your speed, volume and tone freely.</p><button id="record">Record microphone</button> <button id="stop" disabled>Stop and save MP3</button><label for="mp3">Or choose an MP3</label><input type="file" id="mp3" accept="audio/mpeg,.mp3"><small><a href="/mp3-encoder-license.txt">MP3 encoder license</a></small><p id="capture-status" role="status">'+(room.audio_key?'Recording ready.':'')+'</p></section><script src="/mp3-encoder.js" defer></script><script src="/record-host.js" defer></script>';
@@ -292,7 +293,7 @@ export async function challenges(request,env,game,render){
   }else if(daily)content+=player.reply?text('Apology locked. Voting opens '+date(room.submit_until)):form(field('Your apology',500)+button('submit','Lock apology'));
   if(game==='barara'){
    const {results:turns}=await db.prepare('SELECT * FROM challenge_turns WHERE challenge_id=? ORDER BY turn_number').bind(id).all();
-   content+=turns.map(t=>'<div class="player"><strong>'+esc(players.find(p=>p.user_id===t.user_id)?.username)+' · Round '+(Math.floor(t.turn_number/2)+1)+'</strong>'+text(t.body)+'</div>').join('');
+   content+=turns.map(t=>'<div class="player"><strong>'+esc(players.find(p=>p.user_id===t.user_id)?.username)+' · Round '+(Math.floor(t.turn_number/2)+1)+'</strong>'+playerText(t.body)+'</div>').join('');
    const n=turns.length;
    if(player?.cost!=null&&n<14&&player.role===(n%2?'opponent':'host'))
     content+=form(escapeField('turn',n)+field('Your argument',1000)+button('argument','Send argument'));
@@ -302,24 +303,24 @@ export async function challenges(request,env,game,render){
   const prior=await db.prepare('SELECT 1 FROM challenge_votes WHERE challenge_id=? AND voter=?').bind(id,user.id).first();
   if(game==='barara'){
    const {results:turns}=await db.prepare('SELECT * FROM challenge_turns WHERE challenge_id=? ORDER BY turn_number').bind(id).all();
-   content+=turns.map(t=>'<div class="player"><strong>'+esc(players.find(p=>p.user_id===t.user_id)?.username)+'</strong>'+text(t.body)+'</div>').join('');
+   content+=turns.map(t=>'<div class="player"><strong>'+esc(players.find(p=>p.user_id===t.user_id)?.username)+'</strong>'+playerText(t.body)+'</div>').join('');
    if(!prior&&player?.role==='jury'&&player.cost!=null)
     content+=form('<label for="choice">Your verdict</label><select id="choice" name="choice"><option value="host">Host wins</option><option value="opponent">Opponent wins</option></select>'+button('vote','Lock vote'));
    if(host&&phase==='vote')content+=form(button('finish','Reveal when the jury has voted'));
   }else if(player?.cost!=null&&!prior){
    const choices=players.filter(p=>p.reply&&p.user_id!==user.id).sort((a,b)=>a.tie_key.localeCompare(b.tie_key));
-   content+=choices.map(p=>'<div class="player">'+text(p.reply)+form(escapeField('choice',p.user_id)+button('vote','Vote for this apology'))+'</div>').join('');
+   content+=choices.map(p=>'<div class="player">'+playerText(p.reply)+form(escapeField('choice',p.user_id)+button('vote','Vote for this apology'))+'</div>').join('');
    if(!choices.length)content+=text('No other apologies to vote for.');
   }
   if(prior)content+=text('Your vote is recorded.');
  }else if(phase==='closed'){
   const winners=JSON.parse(room.reward_users||'[]');
   if(game==='wemember')content+='<h2>Recall scores</h2>'+players.filter(p=>p.reply).sort((a,b)=>b.score-a.score||a.elapsed_ms-b.elapsed_ms||a.tie_key.localeCompare(b.tie_key))
-    .map(p=>'<div class="player">'+esc(p.username)+' · '+p.score+' / 3 · '+(p.elapsed_ms/1000).toFixed(2)+' seconds</div>').join('');
+    .map(p=>'<div class="player"><span data-no-l10n>'+esc(p.username)+'</span>'+' · '+p.score+' / 3 · '+(p.elapsed_ms/1000).toFixed(2)+' seconds</div>').join('');
   if(game==='sorriest'){
    const {results}=await db.prepare("SELECT p.reply,p.username,count(v.choice) AS votes FROM challenge_players p LEFT JOIN challenge_votes v ON v.challenge_id=p.challenge_id AND v.choice=p.user_id WHERE p.challenge_id=? AND p.reply IS NOT NULL GROUP BY p.user_id ORDER BY votes DESC,p.tie_key")
      .bind(id).all();
-   content+=results.map(p=>'<div class="player"><strong>'+esc(p.username)+' · '+p.votes+' votes</strong>'+text(p.reply)+'</div>').join('');
+   content+=results.map(p=>'<div class="player"><strong>'+esc(p.username)+' · '+p.votes+' votes</strong>'+playerText(p.reply)+'</div>').join('');
   }
   content+='<h2>Token awards</h2>'+(winners.length?winners.map((key,i)=>'<div class="player">'+esc(players.find(p=>p.user_id===key)?.username)+' · '+poolRewards[game][i]+' tokens</div>').join(''):text('No token awards this round.'));
   if(!room.reward_sent&&winners.length)content+=text('The wallet is recording these rewards.');

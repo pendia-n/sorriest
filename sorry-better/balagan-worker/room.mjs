@@ -10,7 +10,7 @@ const redirect = to=>new Response(null,{status:303,headers:{Location:to}});
 const link=(label,url)=>'<a class="button" href="'+h(url)+'">'+h(label)+'</a>';
 const button=(action,label)=>'<button name="action" value="'+action+'">'+label+'</button>';
 const form=(url,contents)=>'<form method="post" action="'+url+'">'+contents+'</form>';
-const para=text=>'<p class="answer">'+h(text)+'</p>';
+const para=(text,playerWritten=false)=>'<p class="answer"'+(playerWritten?' data-no-l10n':'')+'>'+h(text)+'</p>';
 const millis=value=>value<1e12?value*1000:value;
 const elapsed=player=>Math.max(0,millis(player.submitted_at)-millis(player.opened_at));
 const time=()=>Math.floor(Date.now()/1000);
@@ -131,11 +131,11 @@ export function createRoomWorker(game){
   }
   if(!player&&phase!=='lobby')return message('This room has already started',link('Game home','/'),409);
   const {results:players}=await db.prepare('SELECT * FROM players WHERE room_id=? ORDER BY username COLLATE NOCASE').bind(id).all();
-  let content='<h1>'+h(room.name)+'</h1><div class="panel"><h2>'+h(scenario[0])+'</h2>';
+  let content='<h1 data-no-l10n>'+h(room.name)+'</h1><div class="panel"><h2>'+h(scenario[0])+'</h2>';
   if(game==='barara'&&room.started_at&&!closed)content+=para('Court closes at '+new Date((room.started_at+600)*1000).toISOString().slice(11,16)+' UTC.');
   if(phase==='lobby'){
    content+=para(g.entry)+para('Share this private link with friends.')+'<input aria-label="Invitation link" readonly value="'+h(url.origin+base)+'">';
-   content+=players.map(p=>'<div class="player">'+h(p.username)+(game==='barara'?' · '+h(p.role):'')+'</div>').join('');
+   content+=players.map(p=>'<div class="player"><span data-no-l10n>'+h(p.username)+'</span>'+(game==='barara'?' · '+h(p.role):'')+'</div>').join('');
    if(!player)content+=form(base,button('join','Join lobby'));
    if(host)content+=players.length>1?form(base,button('start','Start challenge')):para('Wait for at least one friend to join.');
   } else if(phase==='play'){
@@ -160,16 +160,16 @@ export function createRoomWorker(game){
    const voted=await db.prepare('SELECT 1 FROM votes WHERE room_id=? AND user_id=?').bind(id,user.id).first();
    const eligible=players.filter(p=>p.followup&&p.user_id!==user.id);
    if(game==='barara'){
-    const accused=players.find(p=>p.role==='accused');content+=para(accused?.answer)+para(accused?.followup);
+    const accused=players.find(p=>p.role==='accused');content+=para(accused?.answer,true)+para(accused?.followup,true);
     if(!voted&&mayGiveVerdict)content+=form(base,'<label for="choice">Your verdict</label><select id="choice" name="choice"><option value="not-guilty">Not guilty</option><option value="guilty">Guilty</option></select>'+button('vote','Lock verdict'));
    } else {
-    content+=eligible.map(p=>'<div class="player"><strong>'+h(p.username)+'</strong>'+para(p.answer)+para(p.followup)+'</div>').join('');
-    if(!voted&&eligible.length&&player?.cost!=null)content+=form(base,'<label for="choice">Best recovery</label><select id="choice" name="choice">'+eligible.map(p=>'<option value="'+h(p.user_id)+'">'+h(p.username)+'</option>').join('')+'</select>'+button('vote','Cast vote'));
+    content+=eligible.map(p=>'<div class="player"><strong>'+h(p.username)+'</strong>'+para(p.answer,true)+para(p.followup,true)+'</div>').join('');
+    if(!voted&&eligible.length&&player?.cost!=null)content+=form(base,'<label for="choice">Best recovery</label><select id="choice" name="choice">'+eligible.map(p=>'<option value="'+h(p.user_id)+'" data-no-l10n>'+h(p.username)+'</option>').join('')+'</select>'+button('vote','Cast vote'));
    }
    if(voted)content+=para('Your vote is recorded.');
    if(host)content+=form(base,button('advance','Reveal results'));
   } else {
-   if(game==='wemember')content+=para(g.reference)+players.filter(p=>p.score!=null).sort((a,b)=>b.score-a.score||elapsed(a)-elapsed(b)||a.submitted_at-b.submitted_at).map(p=>'<div class="player">'+h(p.username)+' · '+p.score+' / 5</div>').join('');
+   if(game==='wemember')content+=para(g.reference)+players.filter(p=>p.score!=null).sort((a,b)=>b.score-a.score||elapsed(a)-elapsed(b)||a.submitted_at-b.submitted_at).map(p=>'<div class="player"><span data-no-l10n>'+h(p.username)+'</span>'+' · '+p.score+' / 5</div>').join('');
    else{
     const {results:votes}=await db.prepare('SELECT choice,count(*) AS total FROM votes WHERE room_id=? GROUP BY choice ORDER BY total DESC,choice').bind(id).all();
     content+=votes.length?votes.map(v=>'<div class="player">'+h(players.find(p=>p.user_id===v.choice)?.username||v.choice)+' · '+v.total+'</div>').join(''):para('No votes recorded.');
