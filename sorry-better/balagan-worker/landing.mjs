@@ -41,13 +41,36 @@ const rules = {
 };
 
 export const landingCSS = `
+.contest-intro{max-width:64ch}
+.contest-filters{display:flex;flex-wrap:wrap;gap:10px;width:100%;margin:24px 0;padding:0;border:0;justify-content:flex-start}
+.contest-filters a{padding:10px 16px;min-height:44px;border:1px solid currentColor;border-radius:7px;text-decoration:none}
+.contest-filters [aria-current]{background:#501329;color:#fff}
+.contest-list{display:grid;gap:14px}
+.contest-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:24px;padding:22px;border:1px solid #50132940;background:#fff9;border-radius:10px}
+.contest-row h2{font-size:23px;margin:0 0 10px}.contest-row p{margin:0}.contest-row .button{margin:0;white-space:nowrap}
+@media(max-width:580px){.contest-row{grid-template-columns:1fr;gap:14px}.contest-row .button{justify-self:start}}
+
 .game-intro{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);align-items:stretch;gap:clamp(20px,5vw,64px);padding:0 0 clamp(26px,5vw,56px)}
 .game-intro h1{font-family:Georgia,serif;font-weight:700;font-size:clamp(2.65rem,7vw,5.3rem);margin:0 0 .26em}
 .game-intro p{max-width:42ch}
+.game-intro .practice-link{display:inline-flex;align-items:center;min-height:44px;margin-right:12px;font-weight:750}
+.practice{scroll-margin-top:12px}
 .game-intro figure{margin:0;border:1px solid currentColor;align-self:start;background:#ffffff68}
 .game-intro img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover}
 .game-intro figcaption{padding:16px 19px;font-size:.94rem}
 .game-intro figcaption p{margin:.32em 0 0}
+.practice{border:1px solid currentColor;border-top:5px solid currentColor;padding:clamp(18px,4vw,34px);margin-bottom:28px;background:#ffffff80}
+.practice h2{margin-top:0}
+.invite-panel{background:#fff8;border:1px solid currentColor;border-radius:6px;padding:clamp(12px,3vw,22px);margin:16px 0 22px}
+.invite-panel h2{margin-top:0;font-size:1.55rem}
+.invite-panel input{display:block;margin-bottom:6px}
+#invite-status{display:inline-block;font-weight:650}
+.round-progress{display:flex;flex-wrap:wrap;gap:7px;padding:0;margin:0 0 22px;list-style:none}
+.round-progress li{padding:5px 10px;border:1px solid currentColor;border-radius:4px;font-size:.9rem}
+.round-progress [aria-current]{font-weight:800}
+.round-progress [aria-current]{background:#fff;box-shadow:0 3px 0 currentColor}
+.practice fieldset{border:0;padding:0;margin:0}
+.practice textarea,.practice input{max-width:600px}
 .game-guide{border-top:1px solid currentColor;padding:26px 0 12px;display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:clamp(18px,5vw,52px)}
 .game-guide h2{margin:0 0 18px}
 .game-guide ol{padding-left:24px;margin:0}
@@ -56,9 +79,84 @@ export const landingCSS = `
 .game-guide aside p{margin:.2em 0 1em}
 .game-guide h3{margin:0}
 nav>div{display:flex;align-items:center;gap:12px;flex-wrap:wrap}fieldset{min-width:0}
-@media(max-width:720px){.game-intro,.game-guide{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:720px){
+ .game-intro,.game-guide{grid-template-columns:minmax(0,1fr)}
+ .game-intro img{aspect-ratio:2.45/1}
+ .game-intro figcaption{padding:12px 16px}
+}
 @media(max-width:440px){nav{flex-wrap:wrap;gap:4px 16px;padding:12px 0}nav>div a{min-height:40px;display:inline-flex;align-items:center}main{padding-top:24px}}
 `;
+
+function practice(game, sample) {
+  if(game==='barara')return `
+    <section class="practice" id="practice" aria-labelledby="practice-title">
+      <h2 id="practice-title">Give a practice verdict</h2>
+      <p><strong>Host:</strong> The plate was empty. There were crumbs on their sleeve.</p>
+      <p><strong>Opponent:</strong> I carried the plate from the kitchen. The crumbs were already there.</p>
+      <button type="button" data-verdict="host">Side with the host</button>
+      <button type="button" data-verdict="opponent">Side with the opponent</button>
+      <p id="practice-result" role="status"></p>
+    </section>
+    <script>
+      for(const button of document.querySelectorAll("[data-verdict]")){
+        button.onclick=()=>{
+          document.getElementById("practice-result").textContent="Practice verdict: "+(button.dataset.verdict==="host"?"the host wins.":"the opponent wins.")+" In a real room, the jury votes in private.";
+        };
+      }
+    </script>`;
+  if(game==='sorriest')return `
+    <section class="practice" id="practice" aria-labelledby="practice-title">
+      <h2 id="practice-title">Try an apology</h2><p>${sample[1]}</p>
+      <label for="practice-reply">Your practice apology</label>
+      <textarea id="practice-reply" maxlength="500"></textarea>
+      <button type="button" id="practice-preview">Preview apology</button>
+      <p id="practice-result" role="status" class="answer"></p>
+    </section>
+    <script>
+      document.getElementById("practice-preview").onclick=()=>{
+        const draft=document.getElementById("practice-reply").value.trim();
+        document.getElementById("practice-result").textContent=draft || "Write a few words first.";
+      };
+    </script>`;
+  return `
+    <section class="practice" id="practice" aria-labelledby="practice-title">
+      <h2 id="practice-title">Try one listen</h2>
+      <p>Listen for the name, the object and the destination.</p>
+      <button type="button" id="practice-listen">Play practice clip</button>
+      <fieldset id="practice-fields" disabled>
+        <label for="practice-reply">What do you remember?</label>
+        <input id="practice-reply">
+        <button type="button" id="practice-score">Check recall</button>
+      </fieldset>
+      <p id="practice-result" role="status"></p>
+    </section>
+    <script>
+      const listen = document.getElementById("practice-listen");
+      const result = document.getElementById("practice-result");
+      listen.onclick=async()=>{
+        listen.disabled=true;
+        const clip=new Audio("https://balagan.live/wemember-practice.mp3");
+        clip.onended=()=>{
+          document.getElementById("practice-fields").disabled=false;
+          result.textContent="Type the details you remember.";
+          document.getElementById("practice-reply").focus();
+        };
+        try {
+          await clip.play();
+          result.textContent="Listen for three details.";
+        } catch {
+          listen.disabled=false;
+          result.textContent="Could not play the clip. Try again.";
+        }
+      };
+      document.getElementById("practice-score").onclick=()=>{
+        const answer=document.getElementById("practice-reply").value.toLowerCase();
+        const score=["lena","yellow umbrella","library"].filter(x=>answer.includes(x)).length;
+        result.textContent=score+" out of 3 details. Lena took a yellow umbrella to the library.";
+        document.getElementById("practice-fields").disabled=true;
+      };
+    </script>`;
+}
 
 export function gameLanding(game) {
   const {title,intro,action,sample,steps,entry,rewards}=rules[game];
@@ -68,13 +166,14 @@ export function gameLanding(game) {
         <h1>${title}</h1>
         <p>${intro}</p>
         <a class="button" href="${action[1]}">${action[0]}</a>
-        <a href="#how-to-play">How to play</a>
+        <a class="practice-link" href="#practice">Try it free</a> <a href="#how-to-play">How to play</a>
       </div>
       <figure>
         <img src="https://balagan.live/media/${game}-wide.png" alt="" width="1672" height="941">
         <figcaption><strong>${sample[0]}</strong><p>${sample[1]}</p></figcaption>
       </figure>
     </section>
+    ${practice(game,sample)}
     <div class="game-guide" id="how-to-play">
       <section>
         <h2>How to play</h2>
@@ -83,7 +182,7 @@ export function gameLanding(game) {
       <aside>
         <h2>Balagan tokens</h2>
         <h3>Entry</h3><p>${entry}</p>
-        <h3>Rewards</h3><p>${rewards} Rewards go into your Balagan wallet.</p>
+        <h3>Earn tokens</h3><p>${rewards} Rewards go into your Balagan wallet.</p>
         <a href="https://balagan.live/wallet">Open Balagan wallet</a>
       </aside>
     </div>`;

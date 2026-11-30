@@ -134,8 +134,17 @@ export async function challenges(request,env,game,render){
   const today=Math.floor(now/day)*day;
   const {results}=await db.prepare("SELECT id,name,start_ms,submit_until,vote_until FROM challenges WHERE vote_until>? AND start_ms<? ORDER BY start_ms DESC")
     .bind(now,today+day).all();
-  return show('Daily Sorriest',text('19 contests open over the UTC day. Each entry costs 20 tokens. One apology up to 500 characters per contest.')+link('How to play and earn tokens','/#how-to-play')+
-    results.map(row=>'<div class="player">'+esc(row.name)+' · '+(row.start_ms>now?'Opens '+date(row.start_ms):row.submit_until>now?'Accepting entries until '+date(row.submit_until):'Voting until '+date(row.vote_until))+link('View contest',path(game,row.id))+'</div>').join(''));
+  const filter=url.searchParams.get('status')||'open';
+  const options=[['open','Write an apology'],['voting','Voting'],['upcoming','Upcoming']];
+  const selected=options.some(([key])=>key===filter)?filter:'open';
+  const visible=results.filter(row=>selected==='upcoming'?row.start_ms>now:selected==='voting'?row.start_ms<=now&&row.submit_until<=now:row.start_ms<=now&&row.submit_until>now);
+  return show('Daily Sorriest',
+    '<div class="contest-intro"><p>Turn a ridiculous scandal into an apology people want to vote for.</p><p><strong>Play for 20 tokens.</strong> Write up to 500 characters. Writing and voting each last 24 hours.</p>'+
+    '<p><strong>Earn tokens by rank</strong> · 1–3: 20 each · 4–7: 10 each · 8–9: 8 each · 10: 5. Your apology needs votes to qualify.</p></div>'+
+    '<nav class="contest-filters" aria-label="Contest status">'+options.map(([key,label])=>'<a href="/daily?status='+key+'"'+(selected===key?' aria-current="page"':'')+'>'+label+'</a>').join('')+'</nav>'+
+    '<div class="contest-list">'+(visible.length?visible.map(row=>'<article class="contest-row"><div><h2>'+esc(row.name)+'</h2><p>'+esc(selected==='upcoming'?'Opens '+date(row.start_ms):selected==='open'?'Write until '+date(row.submit_until):'Vote until '+date(row.vote_until))+'</p></div>'+link(selected==='open'?'Open challenge':selected==='voting'?'View apologies':'Preview challenge',path(game,row.id))+'</article>').join(''):'<p>No contests in this view right now. Try another status.</p>')+'</div>'+
+    link('How to play','/#how-to-play'));
+
  }
  if(route==='/challenge/new'&&!daily){
   const user=await gameUser(request,env,game);
@@ -223,7 +232,10 @@ export async function challenges(request,env,game,render){
    }
    if(player.cost==null){
     const result=await pay(request,env,game,id);
-    if(result.status===402)return show('You need more tokens',link('Open wallet','https://balagan.live/wallet'),402);
+    if(result.status===402)return show('You need more tokens',
+     text('Add tokens to your Balagan wallet, then return here to play.')+
+     '<a class="button" href="https://balagan.live/wallet" target="_blank" rel="noopener">Open wallet in a new tab</a>'+
+     link('Back to '+(daily?'contest':'room'),base),402);
     if(result.status)return show('Entry is temporarily unavailable',link('Return',base),503);
     await db.prepare('UPDATE challenge_players SET cost=? WHERE challenge_id=? AND user_id=? AND cost IS NULL')
       .bind(result.cost,id,user.id).run();
@@ -271,10 +283,20 @@ export async function challenges(request,env,game,render){
  if(!daily&&!player&&phase!=='lobby')return show('This private room has already started',link('Game home','/'),409);
  const {results:players}=await getPlayers(db,id);
  if(phase==='scheduled')return show(room.name,text('Opens '+date(room.start_ms)));
- let content=game!=='wemember'||host||phase==='closed'?text(room.prompt.replace('|',' · ')):'';
+ const phases=daily?[['play','Write'],['vote','Vote'],['closed','Results']]
+  :game==='barara'?[['lobby','Invite'],['play','Argue'],['vote','Verdict'],['closed','Results']]
+  :[['lobby','Invite'],['play','Listen and recall'],['closed','Results']];
+ const displayedPhase=game==='barara'&&phase==='play'&&now>=room.submit_until?'vote':phase;
+ let content='<ol class="round-progress" aria-label="Round progress">'+phases.map(([key,label])=>
+  '<li'+(key===displayedPhase?' aria-current="step"':'')+'>'+label+'</li>').join('')+'</ol>';
+ if(game!=='wemember'||host||phase==='closed')content+=text(room.prompt.replace('|',' · '));
  if(phase==='lobby'){
   if(game==='barara')content+=text('One host, one opponent and up to five jurors. Each player pays 30 tokens to play.');
-  content+='<label for="invite">Invitation link</label><input id="invite" value="'+esc(url.origin+base)+'" readonly>';
+  content+='<section class="invite-panel"><h2>Invite friends</h2><p>Send this link to the people you want in your room. They sign in with Balagan to join.</p>'+
+   '<label for="invite">Room link</label><input id="invite" value="'+esc(url.origin+base)+'" readonly>'+
+   '<button type="button" id="copy-invite">Copy link</button><span id="invite-status" role="status"></span></section>'+
+   '<script>document.getElementById("copy-invite").onclick=async()=>{const input=document.getElementById("invite");const status=document.getElementById("invite-status");try{await navigator.clipboard.writeText(input.value);status.textContent="Link copied.";}catch{input.focus();input.select();status.textContent="Link selected. Use your browser’s copy command.";}};</script>';
+  content+='<h2>In the room</h2>';
   content+=players.map(p=>'<div class="player"><span data-no-l10n>'+esc(p.username)+'</span>'+' · '+esc(p.role)+'</div>').join('');
   if(!player)content+=form(button('join','Join lobby'));
   if(host){
@@ -283,7 +305,7 @@ export async function challenges(request,env,game,render){
   }
  }else if(phase==='play'&&!(game==='barara'&&now>=room.submit_until)){
   if(host&&game==='wemember')content+=text('Players can listen and submit until '+date(room.submit_until))+form(button('finish','Reveal when all players have replied'));
-  else if(player?.cost==null)content+=form(button('enter',game==='wemember'?'Enter · free if available, otherwise 15 tokens':'Enter · '+cost[game]+' tokens'));
+  else if(player?.cost==null)content+=form(button('enter',game==='wemember'?'Play · free if available, otherwise 15 tokens':'Play · '+cost[game]+' tokens'));
   else if(game==='wemember'){
    if(player.reply)content+=text('Answer locked. Results appear when the round closes.');
    else{
